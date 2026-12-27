@@ -2888,11 +2888,11 @@ const db = getFirestore();
 
 const adminUI = document.createElement('div');
 adminUI.innerHTML = `
-  <button id="admin-fab-btn" style="display:none; position:fixed; bottom:20px; left:20px; z-index:9999; background:linear-gradient(135deg,#00f2fe,#4facfe); color:#050b14; border:none; padding:12px 20px; border-radius:50px; font-weight:bold; font-family:inherit; cursor:pointer; box-shadow:0 4px 15px rgba(0,242,254,0.4);">
+  <button id="admin-fab-btn" style="display:none; position:fixed; bottom:25px; left:80px; z-index:99999; background:linear-gradient(135deg,#00f2fe,#4facfe); color:#050b14; border:none; padding:12px 20px; border-radius:50px; font-weight:bold; font-family:inherit; cursor:pointer; box-shadow:0 4px 15px rgba(0,242,254,0.5);">
     ⚙️ إدارة المحتوى (أدمن)
   </button>
 
-  <div id="admin-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:10000; align-items:center; justify-content:center; padding:15px; direction:rtl;">
+  <div id="admin-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:100000; align-items:center; justify-content:center; padding:15px; direction:rtl;">
     <div style="background:#0d1526; border:1px solid #00f2fe; border-radius:16px; max-width:500px; width:100%; padding:20px; color:#fff; max-height:90vh; overflow-y:auto;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:10px;">
         <h3 style="margin:0; color:#00f2fe;">لوحة نشر المحتوى للطلاب</h3>
