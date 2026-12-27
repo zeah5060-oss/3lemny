@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
@@ -2876,3 +2876,194 @@ window.studentLogout=async function(){
 
 </body>
 </html>
+
+
+<script type="module">
+import { getAuth, onAuthStateChanged } from "https://gstatic.com";
+import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, query, orderBy, serverTimestamp } from "https://gstatic.com";
+
+const ADMIN_EMAIL = "zeah5060@gmail.com";
+const auth = getAuth();
+const db = getFirestore();
+
+const adminUI = document.createElement('div');
+adminUI.innerHTML = `
+  <button id="admin-fab-btn" style="display:none; position:fixed; bottom:20px; left:20px; z-index:9999; background:linear-gradient(135deg,#00f2fe,#4facfe); color:#050b14; border:none; padding:12px 20px; border-radius:50px; font-weight:bold; font-family:inherit; cursor:pointer; box-shadow:0 4px 15px rgba(0,242,254,0.4);">
+    ⚙️ إدارة المحتوى (أدمن)
+  </button>
+
+  <div id="admin-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:10000; align-items:center; justify-content:center; padding:15px; direction:rtl;">
+    <div style="background:#0d1526; border:1px solid #00f2fe; border-radius:16px; max-width:500px; width:100%; padding:20px; color:#fff; max-height:90vh; overflow-y:auto;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:10px;">
+        <h3 style="margin:0; color:#00f2fe;">لوحة نشر المحتوى للطلاب</h3>
+        <button id="close-admin-modal" style="background:none; border:none; color:#ff4d4d; font-size:22px; cursor:pointer;">✖</button>
+      </div>
+
+      <form id="admin-add-form" style="display:grid; gap:12px;">
+        <div>
+          <label style="display:block; margin-bottom:5px; font-size:14px;">القسم:</label>
+          <select id="adm-category" required style="width:100%; padding:10px; border-radius:8px; background:#162238; color:#fff; border:1px solid #2a3f66;">
+            <option value="notes">📚 المذكرات والكتب</option>
+            <option value="exams">📝 الاختبارات الإلكترونية</option>
+            <option value="videos">🎬 فيديوهات تحفيزية وشرح</option>
+          </select>
+        </div>
+
+        <div>
+          <label style="display:block; margin-bottom:5px; font-size:14px;">المرحلة المستهدفة:</label>
+          <select id="adm-grade" required style="width:100%; padding:10px; border-radius:8px; background:#162238; color:#fff; border:1px solid #2a3f66;">
+            <option value="all">جميع المراحل</option>
+            <option value="first">الصف الأول الثانوي</option>
+            <option value="second">الصف الثاني الثانوي</option>
+            <option value="third">الصف الثالث الثانوي</option>
+          </select>
+        </div>
+
+        <div>
+          <label style="display:block; margin-bottom:5px; font-size:14px;">عنوان المحتوى:</label>
+          <input id="adm-title" type="text" placeholder="مثال: ملخص الفصل الأول فيزياء" required style="width:100%; padding:10px; border-radius:8px; background:#162238; color:#fff; border:1px solid #2a3f66; box-sizing:border-box;">
+        </div>
+
+        <div>
+          <label style="display:block; margin-bottom:5px; font-size:14px;">وصف قصير (اختياري):</label>
+          <input id="adm-desc" type="text" placeholder="مثال: شامل أهم القوانين والمسائل" style="width:100%; padding:10px; border-radius:8px; background:#162238; color:#fff; border:1px solid #2a3f66; box-sizing:border-box;">
+        </div>
+
+        <div>
+          <label style="display:block; margin-bottom:5px; font-size:14px;">الرابط (يوتيوب، Google Drive، أو فورم):</label>
+          <input id="adm-url" type="url" placeholder="https://..." required style="width:100%; padding:10px; border-radius:8px; background:#162238; color:#fff; border:1px solid #2a3f66; box-sizing:border-box;">
+        </div>
+
+        <button type="submit" id="adm-submit-btn" style="background:linear-gradient(135deg,#00f2fe,#4facfe); color:#050b14; border:none; padding:12px; border-radius:8px; font-weight:bold; cursor:pointer; margin-top:5px;">
+          🚀 نشر المحتوى الآن
+        </button>
+      </form>
+
+      <div style="margin-top:20px; border-top:1px solid rgba(255,255,255,0.1); padding-top:15px;">
+        <h4 style="margin:0 0 10px 0; color:#a0aec0;">المحتوى المنشور حالياً:</h4>
+        <div id="admin-items-list" style="display:grid; gap:8px; max-height:200px; overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+`;
+document.body.appendChild(adminUI);
+
+const fabBtn = document.getElementById('admin-fab-btn');
+const modal = document.getElementById('admin-modal');
+const closeBtn = document.getElementById('close-admin-modal');
+const addForm = document.getElementById('admin-add-form');
+const adminList = document.getElementById('admin-items-list');
+
+fabBtn.onclick = () => modal.style.display = 'flex';
+closeBtn.onclick = () => modal.style.display = 'none';
+
+let isAdmin = false;
+
+onAuthStateChanged(auth, (user) => {
+  if (user && user.email === ADMIN_EMAIL) {
+    isAdmin = true;
+    fabBtn.style.display = 'block';
+  } else {
+    isAdmin = false;
+    fabBtn.style.display = 'none';
+    modal.style.display = 'none';
+  }
+  if (user) startListeningToContent();
+});
+
+addForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!isAdmin) return;
+  const btn = document.getElementById('adm-submit-btn');
+  btn.disabled = true;
+  btn.textContent = 'جارٍ النشر...';
+  try {
+    await addDoc(collection(db, 'contents'), {
+      category: document.getElementById('adm-category').value,
+      grade: document.getElementById('adm-grade').value,
+      title: document.getElementById('adm-title').value.trim(),
+      desc: document.getElementById('adm-desc').value.trim(),
+      url: document.getElementById('adm-url').value.trim(),
+      createdAt: serverTimestamp()
+    });
+    addForm.reset();
+    alert('تم نشر المحتوى بنجاح وظهر للطلاب!');
+  } catch (err) {
+    alert('حدث خطأ أثناء النشر. تأكد من تحديث قواعد Firestore.');
+    console.error(err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🚀 نشر المحتوى الآن';
+  }
+});
+
+function startListeningToContent() {
+  const q = query(collection(db, 'contents'), orderBy('createdAt', 'desc'));
+  onSnapshot(q, (snapshot) => {
+    const items = [];
+    snapshot.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() }));
+    renderContentForStudents(items);
+    if (isAdmin) renderAdminList(items);
+  });
+}
+
+function renderAdminList(items) {
+  adminList.innerHTML = items.length ? '' : '<p style="color:#718096; font-size:13px;">لا يوجد محتوى منشور بعد.</p>';
+  items.forEach(item => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#162238; padding:8px 12px; border-radius:8px; font-size:13px;';
+    row.innerHTML = `
+      <span>${item.title} <small style="color:#00f2fe;">(${item.category})</small></span>
+      <button data-id="${item.id}" style="background:#e53e3e; color:#fff; border:none; padding:4px 8px; border-radius:5px; cursor:pointer;">حذف</button>
+    `;
+    row.querySelector('button').onclick = async () => {
+      if (confirm('هل تريد حذف هذا المحتوى؟')) {
+        await deleteDoc(doc(db, 'contents', item.id));
+      }
+    };
+    adminList.appendChild(row);
+  });
+}
+
+function renderContentForStudents(items) {
+  let profile = {};
+  try { profile = JSON.parse(localStorage.getItem('studyPortalStudentProfile_v1') || '{}'); } catch(e){}
+  const userGrade = profile.grade || 'all';
+
+  const filtered = items.filter(item => item.grade === 'all' || item.grade === userGrade || isAdmin);
+
+  const categories = {
+    notes: { label: 'المذكرات والكتب', icon: '📚', items: filtered.filter(i => i.category === 'notes') },
+    exams: { label: 'الاختبارات الإلكترونية', icon: '📝', items: filtered.filter(i => i.category === 'exams') },
+    videos: { label: 'فيديوهات تحفيزية', icon: '🎬', items: filtered.filter(i => i.category === 'videos') }
+  };
+
+  document.querySelectorAll('*').forEach(el => {
+    if (el.children.length === 0 && el.textContent.includes('سيتم إضافة المحتوى لاحقًا')) {
+      const parentCard = el.closest('div, section, article') || el.parentElement;
+      const cardText = parentCard ? parentCard.textContent : '';
+      let matchedCat = null;
+      if (cardText.includes('المذكرات')) matchedCat = categories.notes;
+      else if (cardText.includes('الاختبارات')) matchedCat = categories.exams;
+      else if (cardText.includes('فيديوهات')) matchedCat = categories.videos;
+
+      if (matchedCat && matchedCat.items.length > 0) {
+        el.style.display = 'none';
+        let listWrap = parentCard.querySelector('.dynamic-content-list');
+        if (!listWrap) {
+          listWrap = document.createElement('div');
+          listWrap.className = 'dynamic-content-list';
+          listWrap.style.cssText = 'display:grid; gap:10px; margin-top:12px; text-align:right;';
+          parentCard.appendChild(listWrap);
+        }
+        listWrap.innerHTML = matchedCat.items.map(item => `
+          <a href="${item.url}" target="_blank" rel="noopener" style="display:block; background:rgba(0,242,254,0.08); border:1px solid rgba(0,242,254,0.3); padding:10px 14px; border-radius:10px; color:#fff; text-decoration:none; transition:0.2s;">
+            <div style="font-weight:bold; color:#00f2fe; font-size:15px;">${matchedCat.icon} ${item.title}</div>
+            ${item.desc ? `<div style="font-size:12px; color:#cbd5e0; margin-top:4px;">${item.desc}</div>` : ''}
+          </a>
+        `).join('');
+      }
+    }
+  });
+}
+</script>
